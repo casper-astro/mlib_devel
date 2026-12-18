@@ -58,7 +58,7 @@ class Ui_MainWindow(object):
         self.gridLayout.addWidget(self.label_n_bits, 2, 0, 1, 1)
         self.n_bits = QtWidgets.QSpinBox(parent=self.scrollAreaWidgetContents)
         self.n_bits.setObjectName("n_bits")
-        self.n_bits.setRange(1, 64)
+        self.n_bits.setRange(1, 4096)
         self.gridLayout.addWidget(self.n_bits, 2, 1, 1, 2)
         self.label_count_to_val = QtWidgets.QLabel(parent=self.scrollAreaWidgetContents)
         self.label_count_to_val.setObjectName("label_count_to_val")
