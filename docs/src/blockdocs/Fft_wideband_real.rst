@@ -20,6 +20,7 @@ Real-sampled Wideband FFT
 | -  `Mask Parameters <#mask-parameters>`__                                |
 | -  `Ports <#ports>`__                                                    |
 | -  `Description <#description>`__                                        |
+| -  `Sync and natural channel order <#sync-and-natural-channel-order>`__  |
 +--------------------------------------------------------------------------+
 
 Summary 
@@ -330,12 +331,12 @@ Ports
 | Port           | Dir            | Data Type      | Description    | Recommended    |
 |                |                |                |                | Use            |
 +================+================+================+================+================+
-| sync           | in             | Boolean        | sync is used   | Ensure the     |
-|                |                |                | to indicate    | sync period    |
-|                |                |                | the last data  | complies with  |
-|                |                |                | word of a      | the memo       |
-|                |                |                | frame of input | describing     |
-|                |                |                | data. When the | correct use.   |
+| sync           | in             | Boolean        | sync is used   | See Sync and   |
+|                |                |                | to indicate    | natural        |
+|                |                |                | the last data  | channel order  |
+|                |                |                | word of a      | below for      |
+|                |                |                | frame of input | sync timing.   |
+|                |                |                | data. When the |                |
 |                |                |                | block is in    |                |
 |                |                |                | asynchronous   |                |
 |                |                |                | operating mode |                |
@@ -395,10 +396,12 @@ Ports
 |                |                |                | all input data |                |
 |                |                |                | ports.         |                |
 +----------------+----------------+----------------+----------------+----------------+
-| sync\_out      | out            | Boolean        | Indicates that |                |
-|                |                |                | data out will  |                |
-|                |                |                | be valid next  |                |
-|                |                |                | clock cycle.   |                |
+| sync\_out      | out            | Boolean        | Output frame   |                |
+|                |                |                | boundary; next |                |
+|                |                |                | valid output   |                |
+|                |                |                | sample starts  |                |
+|                |                |                | the announced  |                |
+|                |                |                | spectrum.      |                |
 +----------------+----------------+----------------+----------------+----------------+
 | out<stream><in | out            | Inherited      | The frequency  |                |
 | put>           |                |                | channels.      |                |
@@ -429,3 +432,34 @@ been extended to handled time samples in parallel. Data is output in
 normal frequency order, meaning that channel 0 (corresponding to DC) is
 output first, followed by channel 1, on up to channel 2\ :sup:`N − 1`
 − 1.
+
+Sync and natural channel order
+-------------------------------
+
+With ``unscramble`` enabled, frame-aligned syncs may be sent every
+spectrum, at any multiple of the spectrum length, or once, and the output
+stays in natural channel order. One spectrum is ``2^(FFTSize-n_inputs)``
+input samples: clocks with ``async`` off, enabled cycles with it on. For
+example, ``FFTSize=9`` and ``n_inputs=3`` accept a sync every 64 samples.
+
+The unscrambler reorders restart their in-place permutation only when a
+sync moves the frame boundary, so they no longer impose the
+LCM-of-reorder-orders sync period given in `CASPER Memo
+#25 <https://github.com/casper-astro/publications/blob/master/Memos/files/sync_memo_v1.pdf>`__.
+A sync that moves the frame boundary still resynchronizes the pipeline,
+which then needs to refill. Other blocks in a larger design (PFB taps,
+accumulators) keep their own sync-period requirements.
+
+With ``async`` on, put each sync on an enabled cycle (the last sample of a
+frame), as the ``sync`` port description requires. A sync on an idle cycle
+just before the last sample of a frame is read by the FFT stages as a
+boundary one sample early, and the output is misbinned from then on, until a
+sync restores the boundary.
+
+With ``async`` off, or with syncs at least two spectra apart, every input
+sync appears on ``sync_out``. With ``async`` on and a sync every spectrum,
+``sync_out`` can miss a spectrum boundary when an enable gap falls just
+before the last sample of a spectrum at the unscrambler, because
+``fft_unscrambler`` gates its ``sync_out`` with ``valid``. Repeated gaps at
+that position can suppress consecutive markers without changing data order.
+This and the misbinning above are unchanged from earlier versions.
